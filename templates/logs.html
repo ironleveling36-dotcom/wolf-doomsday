@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WOLF Logs</title>
+<style>
+:root {
+  color-scheme: dark;
+  --page: #080D0A;
+  --panel: #101A14;
+  --border: #354B3C;
+  --text: #E5F2E8;
+  --muted: #A5B9AA;
+  --accent: #74F59A;
+  --on-accent: #08150C;
+  --warning: #FFD27A;
+  --error: #FF9992;
+  --font-body: system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--page);color:var(--text);font-family:var(--font-body)}
+.navbar{background:var(--panel);padding:16px 24px;display:flex;gap:16px;align-items:center;border-bottom:1px solid var(--border)}
+.navbar h1{font-size:18px;color:var(--accent)}
+.navbar a{color:var(--muted);text-decoration:none;padding:6px 12px;border-radius:6px}
+.navbar a.active{color:var(--on-accent);background:var(--accent)}
+.container{max-width:1200px;margin:24px auto;padding:0 24px}
+.box{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px;height:80vh;overflow:auto;font-family:var(--font-mono);font-size:13px}
+.log-row{display:flex;gap:12px;padding:4px 0;border-bottom:1px solid var(--border)}
+.ts{color:var(--muted);min-width:72px}
+.st{min-width:90px;font-weight:700}
+.Success{color:var(--accent)}.Pending{color:var(--warning)}.Failed{color:var(--error)}.Info{color:var(--muted)}
+@media(max-width:760px){.navbar{flex-wrap:wrap}.box{height:70vh;font-size:11px}}
+</style>
+</head>
+<body>
+<nav class="navbar"><h1>WOLF Logs</h1>
+<a href="/">Dashboard</a><a href="/logs" class="active">Logs</a><a href="/hits">Hits</a>
+<a href="/manual">Manual</a><a href="/firebases">Firebase</a><a href="/settings">Settings</a></nav>
+<div class="container"><h2 style="margin-bottom:16px;color:var(--accent)">Activity Log</h2><div class="box" id="box"></div></div>
+<script>
+function statusWord(l){
+  if(l.includes('[OTPFAIL]')||l.includes('[ERROR]')) return 'Failed';
+  if(l.includes('[WIN]')||l.includes('[OTP]')||l.includes('[HIT]')) return 'Success';
+  if(l.includes('[ALREADY]')||l.includes('[NOREWARD]')||l.includes('[SKIP]')) return 'Pending';
+  if(l.toLowerCase().includes('proxy') && l.toLowerCase().includes('working')) return 'Success';
+  if(l.toLowerCase().includes('proxy') && (l.toLowerCase().includes('fail')||l.toLowerCase().includes('dead'))) return 'Failed';
+  return 'Info';
+}
+function refresh(){fetch('/api/logs').then(r=>r.json()).then(logs=>{
+  document.getElementById('box').innerHTML=logs.reverse().map(l=>{
+    const st=statusWord(l);
+    const s=l.replace(/&/g,'&').replace(/</g,'<').replace(/>/g,'>');
+    const ts=(s.match(/^\[(\d{2}:\d{2}:\d{2})\]/)||[])[1]||'';
+    const rest=s.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/,'');
+    return '<div class="log-row"><span class="ts">'+ts+'</span><span class="st '+st+'">'+st+'</span><span>'+rest+'</span></div>';
+  }).join('');
+});}
+refresh();setInterval(refresh,2000);
+</script>
+</body>
+</html>

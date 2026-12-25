@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WOLF · Live SMS</title>
+  <style>
+    :root { --bg:#0b0f14; --card:#121821; --line:#1e2936; --text:#e6edf3; --mut:#8b9bb0; --ok:#3ddc97; --warn:#f5a524; --bad:#ff5c7a; --acc:#5b9dff; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background:var(--bg); color:var(--text); }
+    header { display:flex; gap:12px; flex-wrap:wrap; align-items:center; padding:14px 18px; border-bottom:1px solid var(--line); background:#0e141c; position:sticky; top:0; }
+    h1 { font-size:15px; margin:0; letter-spacing:.04em; }
+    a { color:var(--acc); text-decoration:none; }
+    .pill { padding:4px 10px; border:1px solid var(--line); border-radius:999px; color:var(--mut); font-size:12px; }
+    .pill.ok { color:var(--ok); border-color:#1f4d3a; }
+    input, select, button { background:#0b121a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+    button { cursor:pointer; background:#152033; }
+    button:hover { border-color:var(--acc); }
+    main { padding:14px 18px 40px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th, td { border-bottom:1px solid var(--line); padding:8px 8px; vertical-align:top; text-align:left; }
+    th { color:var(--mut); font-weight:600; position:sticky; top:56px; background:var(--bg); }
+    tr:hover td { background:#101722; }
+    .otp { color:var(--ok); font-weight:700; letter-spacing:.08em; }
+    .miss { color:var(--bad); }
+    .swiggy { color:var(--warn); }
+    .msg { color:#c9d4e0; max-width:520px; word-break:break-word; }
+    .meta { color:var(--mut); font-size:11px; }
+  
+:root {
+  color-scheme: dark;
+  --page: #080D0A; --panel: #101A14; --border: #354B3C;
+  --text: #E5F2E8; --muted: #A5B9AA; --accent: #74F59A;
+  --on-accent: #08150C; --warning: #FFD27A; --error: #FF9992;
+}
+body { background: var(--page) !important; color: var(--text) !important; }
+.navbar, .panel, .card, .stat, .box { background: var(--panel) !important; border-color: var(--border) !important; }
+.primary, .btn-primary, button.primary { background: var(--accent) !important; color: var(--on-accent) !important; }
+
+</style>
+</head>
+<body>
+  <header>
+    <h1>LIVE SMS · OTP DETECT</h1>
+    <span class="pill" id="status">idle</span>
+    <span class="pill" id="count">0 rows</span>
+    <select id="db">
+      <option value="">ALL configured DBs</option>
+      {% for link in links %}
+      <option value="{{ link }}">{{ link }}</option>
+      {% endfor %}
+    </select>
+    <input id="device" placeholder="device_id (optional)" style="min-width:220px" />
+    <button id="refresh">Refresh</button>
+    <button id="auto">Auto 3s: OFF</button>
+    <button id="selftest">Run detect test</button>
+    <a href="/">dashboard</a>
+    <a href="/logs">logs</a>
+  </header>
+  <main>
+    <pre id="testOut" class="meta" style="white-space:pre-wrap"></pre>
+    <table>
+      <thead>
+        <tr>
+          <th>time/key</th>
+          <th>device</th>
+          <th>sender</th>
+          <th>OTP</th>
+          <th>message</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <script>
+    let timer = null;
+    const statusEl = document.getElementById('status');
+    const countEl = document.getElementById('count');
+    const rowsEl = document.getElementById('rows');
+    const testOut = document.getElementById('testOut');
+
+    async function loadRows() {
+      statusEl.textContent = 'polling…';
+      const db = encodeURIComponent(document.getElementById('db').value || '');
+      const device = encodeURIComponent(document.getElementById('device').value || '');
+      const url = `/api/sms/live?db=${db}&device_id=${device}&limit=40&max_dbs=30`;
+      try {
+        const r = await fetch(url);
+        const j = await r.json();
+        const rows = j.rows || [];
+        countEl.textContent = `${rows.length} rows`;
+        rowsEl.innerHTML = rows.map(row => {
+          const otp = row.otp ? `<span class="otp">${row.otp}</span>` : `<span class="miss">—</span>`;
+          const sender = row.is_swiggy ? `<span class="swiggy">${esc(row.sender||'')}</span>` : esc(row.sender||'');
+          const flag = row.detected ? 'ok' : '';
+          return `<tr class="${flag}">
+            <td class="meta">${esc(row.dateTime||row.key||'')}<br>${esc(String(row.key||'').slice(-10))}</td>
+            <td class="meta">${esc((row.device_id||'').slice(0,14))}</td>
+            <td>${sender}</td>
+            <td>${otp}</td>
+            <td class="msg">${esc(row.message||'')}</td>
+          </tr>`;
+        }).join('');
+        statusEl.textContent = 'ok';
+        statusEl.className = 'pill ok';
+      } catch (e) {
+        statusEl.textContent = 'error';
+        statusEl.className = 'pill';
+      }
+    }
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    document.getElementById('refresh').onclick = loadRows;
+    document.getElementById('auto').onclick = function () {
+      if (timer) { clearInterval(timer); timer = null; this.textContent = 'Auto 3s: OFF'; return; }
+      this.textContent = 'Auto 3s: ON';
+      loadRows();
+      timer = setInterval(loadRows, 3000);
+    };
+    document.getElementById('selftest').onclick = async function () {
+      testOut.textContent = 'running detect test…';
+      const db = encodeURIComponent(document.getElementById('db').value || '');
+      const r = await fetch(`/api/sms/test-detect?db=${db}`);
+      const j = await r.json();
+      testOut.textContent = JSON.stringify(j, null, 2);
+    };
+    loadRows();
+  </script>
+</body>
+</html>

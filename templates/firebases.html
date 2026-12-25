@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WOLF Firebase Links</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',Tahoma,sans-serif;background:#0f172a;color:#e2e8f0}
+.navbar{background:#1e293b;padding:16px 24px;display:flex;gap:16px;align-items:center;border-bottom:1px solid #334155;flex-wrap:wrap}
+.navbar h1{font-size:20px;color:#38bdf8}
+.navbar a{color:#94a3b8;text-decoration:none;padding:6px 12px;border-radius:6px}
+.navbar a.active{color:#e2e8f0;background:#334155}
+.container{max-width:1100px;margin:24px auto;padding:0 24px}
+.info{color:#94a3b8;margin-bottom:14px;line-height:1.45}
+.row{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+input,textarea{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:10px 12px;font:inherit}
+input{flex:1;min-width:240px}
+textarea{width:100%;height:220px;margin:10px 0}
+.btn{background:#0ea5e9;color:#0f172a;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer}
+.btn.secondary{background:#334155;color:#e2e8f0}
+.btn.danger{background:#7f1d1d;color:#fecaca}
+ul{list-style:none;margin-top:10px}
+li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid #334155;border-radius:8px;margin-bottom:8px;background:#111827}
+li span{word-break:break-all}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}
+th,td{border-bottom:1px solid #334155;padding:8px;text-align:left}
+.ok{color:#4ade80}.bad{color:#f87171}.mut{color:#94a3b8}
+
+:root {
+  color-scheme: dark;
+  --page: #080D0A; --panel: #101A14; --border: #354B3C;
+  --text: #E5F2E8; --muted: #A5B9AA; --accent: #74F59A;
+  --on-accent: #08150C; --warning: #FFD27A; --error: #FF9992;
+}
+body { background: var(--page) !important; color: var(--text) !important; }
+.navbar, .panel, .card, .stat, .box { background: var(--panel) !important; border-color: var(--border) !important; }
+.primary, .btn-primary, button.primary { background: var(--accent) !important; color: var(--on-accent) !important; }
+
+</style>
+</head>
+<body>
+<nav class="navbar">
+  <h1>🎯 WOLF Dashboard</h1>
+  <a href="/">Dashboard</a>
+  <a href="/logs">Logs</a>
+  <a href="/hits">Hits</a>
+  <a href="/manual">Manual</a>
+  <a href="/sms-live">Live SMS</a>
+  <a href="/firebases" class="active">Firebase</a>
+  <a href="/settings">Settings</a>
+</nav>
+<div class="container">
+  <h2>Firebase Links (realtime multi-DB)</h2>
+  <p class="info">
+    Add as many Realtime Database URLs as you want. Workers + Live SMS fan out across the full list.
+    Example only (not locked): <code>https://fako-5af32-default-rtdb.firebaseio.com</code>
+    Paste plain URLs or Nexus <code>URL:</code> blocks. Secret stays in Settings → firebase_secret.
+  </p>
+
+  <div class="row">
+    <input type="text" id="one" placeholder="https://xxxx-default-rtdb.firebaseio.com">
+    <button class="btn" onclick="addOne()">Add one</button>
+    <button class="btn secondary" onclick="probeAll()">Probe all live</button>
+    <button class="btn secondary" onclick="location.href='/sms-live'">Open Live SMS</button>
+  </div>
+
+  <label class="mut">Bulk paste (one per line)</label>
+  <textarea id="links" placeholder="https://db1-default-rtdb.firebaseio.com
+https://db2-default-rtdb.firebaseio.com
+URL: https://db3-default-rtdb.firebaseio.com"></textarea>
+  <div class="row">
+    <button class="btn" onclick="addBulk()">Add bulk (append)</button>
+    <button class="btn secondary" onclick="saveAll()">Replace list with textarea</button>
+  </div>
+
+  <h3 style="margin-top:18px;color:#38bdf8">Current list</h3>
+  <ul id="lst"></ul>
+
+  <h3 style="margin-top:22px;color:#38bdf8">Live probe</h3>
+  <p class="mut">Checks clients / online / sample OTP presence per DB without restarting workers.</p>
+  <table>
+    <thead><tr><th>DB</th><th>ok</th><th>clients</th><th>online</th><th>otp sample</th></tr></thead>
+    <tbody id="probe"></tbody>
+  </table>
+</div>
+<script>
+async function refreshList(){
+  const r = await fetch('/api/links/list');
+  const j = await r.json();
+  const links = j.links || [];
+  document.getElementById('lst').innerHTML = links.map(u =>
+    `<li><span>${u}</span><button class="btn danger" onclick="removeOne('${u.replace(/'/g,"&#39;")}')">Remove</button></li>`
+  ).join('') || '<li class="mut">No links yet — add your real Firebase DBs</li>';
+  // keep textarea in sync only if empty
+  const ta = document.getElementById('links');
+  if(!ta.value.trim()) ta.value = links.join('\n');
+}
+async function addOne(){
+  const u = document.getElementById('one').value.trim();
+  if(!u) return;
+  await fetch('/api/links/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u})});
+  document.getElementById('one').value='';
+  await refreshList();
+  await probeAll();
+}
+async function addBulk(){
+  const raw = document.getElementById('links').value;
+  const r = await fetch('/api/links/add_bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({links:raw})});
+  const j = await r.json();
+  alert((j.status==='success') ? (`Added ${j.added}, total ${j.count}`) : (j.message||'error'));
+  await refreshList();
+  await probeAll();
+}
+async function saveAll(){
+  const r = await fetch('/api/links/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({links:document.getElementById('links').value})});
+  const j = await r.json();
+  alert('Saved '+j.count+' links');
+  await refreshList();
+  await probeAll();
+}
+async function removeOne(u){
+  if(!confirm('Remove '+u+'?')) return;
+  await fetch('/api/links/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u})});
+  await refreshList();
+  await probeAll();
+}
+async function probeAll(){
+  const r = await fetch('/api/links/probe');
+  const j = await r.json();
+  const rows = j.probes || [];
+  document.getElementById('probe').innerHTML = rows.map(p =>
+    `<tr>
+      <td style="word-break:break-all">${p.url}</td>
+      <td class="${p.ok?'ok':'bad'}">${p.ok?'OK':'FAIL'}</td>
+      <td>${p.clients}</td>
+      <td>${p.online}</td>
+      <td>${p.otp_in_sample}</td>
+    </tr>`
+  ).join('') || '<tr><td colspan="5" class="mut">No DBs configured</td></tr>';
+}
+refreshList();
+probeAll();
+setInterval(probeAll, 15000);
+</script>
+</body>
+</html>
